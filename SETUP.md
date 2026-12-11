@@ -149,14 +149,26 @@ GPT(
 
 ### Parameter breakdown
 
-| Part | Formula | Parameters |
+The table separates the closed-form estimate (what the architectural formulas
+give) from the exact count that `model.num_params()` prints.
+
+| Part | Exact calculation | Parameters |
 |---|---|---|
-| Attention per layer | `4d²` | 589,824 |
-| FFN per layer | `8d²` | 1,179,648 |
-| 3 blocks | `12·L·d²` | 5,308,416 |
-| Token embedding (tied) | `V·d` | 3,145,728 |
+| Attention per block | `4d²` (qkv 3d² + out-proj d², no biases) | 589,824 |
+| FFN per block | `8d² + 5d` (two matrices plus the two biases) | 1,181,568 |
+| LayerNorms per block | `2 × 2d` (ln1 + ln2, weight and bias) | 1,536 |
+| **per block** | | **1,772,928** |
+| × 3 blocks | | 5,318,784 |
+| Token embedding (tied with `lm_head`) | `V·d` | 3,145,728 |
 | Position embedding | `T·d` | 98,304 |
-| **Total** | | **8,552,448** |
+| Final LayerNorm | `2d` | 768 |
+| **Total** | | **8,563,584** |
+
+The commonly quoted shortcut `12·L·d² + V·d + T·d` gives 8,552,448 — it ignores
+the FFN biases and all LayerNorm parameters, i.e. it is 11,136 parameters
+(0.13 %) low. Both numbers round to 8.56 M, which is what the training log
+prints. Without weight tying the model would have 11,709,312 parameters
+(+3.15 M for the untied output projection).
 
 ---
 

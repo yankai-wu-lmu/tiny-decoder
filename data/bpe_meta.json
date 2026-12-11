@@ -1,0 +1,36 @@
+{
+  "format": "uint16 token stream; story = [<begin>] + bpe ids + [<|endoftext|>]",
+  "tokenizer": "bpe8k.json",
+  "vocab_size": 8192,
+  "special_tokens": {
+    "<begin>": 0,
+    "<|endoftext|>": 1,
+    "<unk>": 2
+  },
+  "split_ratios": {
+    "train": 0.8,
+    "val": 0.1,
+    "test": 0.1
+  },
+  "split_by": "story (random, seeded)",
+  "seed": 1234,
+  "train": {
+    "tokens": 430880856,
+    "stories": 2173223,
+    "file": "bpe_train.bin",
+    "bytes": 861761712
+  },
+  "val": {
+    "tokens": 53867253,
+    "stories": 271293,
+    "file": "bpe_val.bin",
+    "bytes": 107734506
+  },
+  "test": {
+    "tokens": 54189818,
+    "stories": 272979,
+    "file": "bpe_test.bin",
+    "bytes": 108379636
+  },
+  "max_mb": 0
+}

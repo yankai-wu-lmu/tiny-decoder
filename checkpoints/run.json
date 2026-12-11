@@ -1,0 +1,29 @@
+{
+  "best_val": 1.5553189739584923,
+  "steps": 20000,
+  "minutes": 58.6,
+  "args": {
+    "d": 384,
+    "n_head": 6,
+    "n_layer": 3,
+    "block_size": 256,
+    "dropout": 0.0,
+    "data_dir": "data",
+    "tokenizer": "data/bpe8k.json",
+    "mmap": false,
+    "batch_size": 32,
+    "max_steps": 20000,
+    "lr": 0.001,
+    "min_lr": 0.0001,
+    "warmup": 200,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "seed": 1234,
+    "eval_interval": 500,
+    "eval_groups": 32,
+    "log_interval": 50,
+    "sample_tokens": 256,
+    "out_dir": "checkpoints",
+    "overfit": false
+  }
+}

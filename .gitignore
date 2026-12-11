@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Model artifacts (never commit weights)
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+checkpoints/
+out/
+runs/
+
+# Data
+data/
+*.bin
+*.npy
+
+# Logs / editor
+*.log
+.DS_Store
+.vscode/
+.idea/

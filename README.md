@@ -13,17 +13,17 @@ with a self-trained 8k BPE vocabulary, on an Apple M5 (MPS, bf16) in under an ho
 | | |
 |---|---|
 | Validation loss | **1.555** (perplexity **4.7**) |
-| Parameters | **8.56 M** (vocab 8192) |
+| Parameters | **8,563,584** (~8.56 M; vocab 8192, weight tying) |
 | Training | 20,000 steps · batch 32 · context 256 → **≈164 M tokens** (≈0.38 epoch) |
 | Throughput | ≈46 k tokens/s (forward + backward + optimizer step) |
 | Wall clock | **58.6 min** on Apple M5, 10-core GPU, 32 GB unified memory |
-| Tokenizer | self-trained BPE, 8192 merges, 4.13 chars/token, never OOV |
+| Tokenizer | self-trained BPE, 8192-entry vocabulary, 4.13 chars/token, never OOV |
 
 ![loss](docs/loss.png)
 
-The curve flattens around step 12k; the last 8k steps buy ~0.06 nats. No
-overfitting is visible — the run stopped at 0.38 epoch, so more data would
-have helped more than more steps.
+The curve flattens around step 12k: 1.672 at step 12,000 → **1.555** at step
+19,999, i.e. ~0.12 nats over the last 8k steps. No overfitting is visible — the
+run stopped at 0.38 epoch, so more data would have helped more than more steps.
 
 ### Sample output
 

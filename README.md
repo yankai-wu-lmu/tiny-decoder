@@ -64,7 +64,6 @@ train.py          training loop: cosine schedule, warmup, bf16 autocast, eval
 sample.py         load a checkpoint, generate text
 prepare_bpe.py    train the 8k BPE tokenizer, encode the corpus to uint16
 prepare_data.py   alternative char-level pipeline (kept for comparison)
-ablation.py       same-seed comparison: sdpa / Dense / Random Synthesizer
 app.py            stdlib-HTTP dashboard for interactive generation (CPU)
 test_attention.py numerical parity check against PyTorch's reference
 SETUP.md          hardware/software requirements, full hyperparameters, FAQ

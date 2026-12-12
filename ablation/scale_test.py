@@ -1,6 +1,6 @@
-"""模型缩放实验：同一任务、不同 d，看 Synthesizer 的差距是否随容量消失。
+"""Scaling experiment: same task, different widths - does the gap close with capacity?
 
-用法:
+Usage:
     .venv/bin/python scale_test.py --d 256 --steps 3000 --seeds 3
     .venv/bin/python scale_test.py --d 512 --steps 3000 --seeds 2 --tasks induction
 """
@@ -66,14 +66,14 @@ def load_done(path: Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--d", type=int, default=256)
-    ap.add_argument("--n-head", type=int, default=0, help="0 = 自动取 d/64")
+    ap.add_argument("--n-head", type=int, default=0, help="0 = use d/64")
     ap.add_argument("--steps", type=int, default=3000)
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--tasks", default="induction,contains")
     ap.add_argument("--variants", default=",".join(VARIANTS))
     ap.add_argument("--device", default="mps")
     ap.add_argument("--remaining-minutes", type=float, default=0)
-    ap.add_argument("--stage-name", default="", help="进度条上显示的任务名")
+    ap.add_argument("--stage-name", default="", help="stage name shown in the progress output")
     ap.add_argument("--out", default="scale_results.json")
     args = ap.parse_args()
 
@@ -83,7 +83,7 @@ def main() -> None:
     variants = [v.strip() for v in args.variants.split(",") if v.strip()]
     task_names = [t.strip() for t in args.tasks.split(",") if t.strip()]
 
-    # ---- 断点续跑：读已有结果，跳过跑完的组合 ----
+    # ---- resumable: read existing results, skip finished combinations ----
     out_path = Path(args.out)
     done = load_done(out_path)
     tasks = {t: registry[t]() for t in task_names}
@@ -92,19 +92,19 @@ def main() -> None:
     pending = [(t, v, sd) for (t, v, sd) in all_jobs
                if f"d{args.d}:{t}:{v}:{sd}" not in done]
     if len(done):
-        print(f"续跑：已有 {len(all_jobs) - len(pending)} 组结果，"
-              f"本次只跑剩下 {len(pending)} 组", flush=True)
+        print(f"resuming: {len(all_jobs) - len(pending)} combinations already done, "
+              f"{len(pending)} left for this run", flush=True)
 
     prog = Progress(Path("bench_progress.json"),
-                    stage=args.stage_name or f"d={args.d} 缩放实验",
+                    stage=args.stage_name or f"d={args.d} scaling",
                     runs_total=len(all_jobs),
                     remaining_stages_minutes=args.remaining_minutes)
     prog.runs_done = len(all_jobs) - len(pending)
 
-    print(f"d={args.d}, n_head={n_head}, {args.steps} 步 × {args.seeds} 种子")
+    print(f"d={args.d}, n_head={n_head}, {args.steps} steps x {args.seeds} seeds")
     for tname in task_names:
         task = tasks[tname]
-        print(f"\n=== {task.name}（随机水平 {task.chance_acc:.1%}）===", flush=True)
+        print(f"\n=== {task.name} (chance {task.chance_acc:.1%}) ===", flush=True)
         for v in variants:
             for sd in range(args.seeds):
                 key = f"d{args.d}:{tname}:{v}:{sd}"
@@ -118,7 +118,7 @@ def main() -> None:
                 out_path.write_text(json.dumps(done, ensure_ascii=False, indent=2),
                                     encoding="utf-8")
 
-        # 汇总本任务各变体
+        # aggregate this task across variants
         for v in variants:
             accs = [done[f"d{args.d}:{tname}:{v}:{sd}"]["acc"]
                     for sd in range(args.seeds)
@@ -132,7 +132,7 @@ def main() -> None:
                   + f"   -> {arr.mean()*100:5.1f}% ± {std*100:.1f}%", flush=True)
 
     prog.finish()
-    print(f"\n所有结果写入 {out_path}")
+    print(f"\nall results written to {out_path}")
 
 
 if __name__ == "__main__":

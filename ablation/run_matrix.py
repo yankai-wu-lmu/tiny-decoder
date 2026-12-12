@@ -1,16 +1,16 @@
-"""完整实验矩阵：跑完所有合成任务，每次训练写一行 JSONL。
+"""Full experiment matrix: run every synthetic task, one JSONL line per training run.
 
-设计原则
+Design principles
 --------
-* 每一次训练都落盘（results/runs.jsonl），报告里的数字全部由这份数据生成，
-  不靠人工转录。
-* 断点续跑：按 job id 跳过已完成的组合。
-* 评估集固定：同一任务的所有变体、所有种子共用一份，消除评估抽样噪声。
-* 同种子、同步数、同数据顺序，只有注意力层不同。
+* Every run is persisted (results/runs.jsonl); every number in the report is
+  generated from that data, never transcribed by hand.
+* Resumable: finished job ids are skipped.
+* Fixed evaluation set: shared by all variants and seeds, which removes sampling noise.
+* Same seed, same steps, same data order - only the attention layer differs.
 
-用法:
-    .venv/bin/python run_matrix.py                 # 跑全部（约 30 分钟）
-    .venv/bin/python run_matrix.py --only d128     # 只跑某一组
+Usage:
+    .venv/bin/python run_matrix.py                 # everything (~30 min)
+    .venv/bin/python run_matrix.py --only d128     # one group only
 """
 
 from __future__ import annotations
@@ -39,24 +39,24 @@ ROOT = Path(__file__).resolve().parent
 OUT_DIR = ROOT / "results"
 JSONL = OUT_DIR / "runs.jsonl"
 
-# ---------------------------------------------------------------- 任务定义
+# ---------------------------------------------------------------- task matrix
 INDUCTION_KW = dict(min_len=8, max_len=16, max_prefix=8)
 INDUCTION_SHORT = dict(min_len=4, max_len=6, max_prefix=2)
 INDUCTION_LONG = dict(min_len=20, max_len=28, max_prefix=8)
 
 GROUPS = {
-    # 主实验：d=128，三个任务，各 5 个种子
+    # main experiment: d=128, three tasks, five seeds each
     "d128": dict(d=128, steps=None, seeds=5, jobs=[
         ("induction", 1500, INDUCTION_KW),
         ("contains", 3000, {}),
         ("majority", 1500, {}),
     ]),
-    # 缩放：d=256，两个任务，各 3 个种子
+    # scaling: d=256, two tasks, three seeds each
     "d256": dict(d=256, steps=None, seeds=3, jobs=[
         ("induction", 3000, INDUCTION_KW),
         ("contains", 3000, {}),
     ]),
-    # 长度扫描：d=128，1 个种子，三档信息量
+    # length sweep: d=128, one seed, three information budgets
     "sweep": dict(d=128, steps=None, seeds=1, jobs=[
         ("induction", 1500, INDUCTION_SHORT),
         ("induction", 1500, INDUCTION_KW),
@@ -116,7 +116,7 @@ def run_one(task, d, n_head, variant, steps, seed, device, eval_set):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="", help="只跑某一组：d128 / d256 / sweep")
+    ap.add_argument("--only", default="", help="run one group only: d128 / d256 / sweep")
     ap.add_argument("--device", default="mps")
     ap.add_argument("--eval-batches", type=int, default=4)
     ap.add_argument("--eval-batch-size", type=int, default=100)
@@ -132,9 +132,9 @@ def main() -> None:
         cfg = GROUPS[g]
         for task_name, steps, kw in cfg["jobs"]:
             total_jobs += len(VARIANTS) * cfg["seeds"]
-    print(f"计划 {total_jobs} 次训练，已有 {len(done)} 条记录\n", flush=True)
+    print(f"{total_jobs} runs planned, {len(done)} already recorded\n", flush=True)
 
-    prog = Progress(Path("bench_progress.json"), stage="全量合成任务实验",
+    prog = Progress(Path("bench_progress.json"), stage="full synthetic matrix",
                     runs_total=total_jobs, remaining_stages_minutes=0)
     prog.runs_done = min(len(done), total_jobs)
     n_run = 0
@@ -145,7 +145,8 @@ def main() -> None:
         n_head = max(1, d // 64)
         for task_name, steps, kw in cfg["jobs"]:
             task = REGISTRY[task_name](**kw)
-            # 长度扫描需要更长的上下文窗口；三档统一用 96，避免窗口大小成为额外变量
+            # the sweep needs a longer context; 96 for all three budgets so that
+            # window size does not become a second variable
             if g == "sweep":
                 task.block_size = 96
             eval_set = build_eval_set(task, device, n_batches=args.eval_batches,
@@ -153,7 +154,7 @@ def main() -> None:
             tag = f"{g} · {task_name}"
             if kw:
                 tag += f"({kw.get('min_len')}-{kw.get('max_len')})"
-            print(f"\n=== {tag} | d={d} | {steps} 步 ===", flush=True)
+            print(f"\n=== {tag} | d={d} | {steps} steps ===", flush=True)
 
             for v in VARIANTS:
                 for sd in range(cfg["seeds"]):
@@ -179,7 +180,7 @@ def main() -> None:
                           f"loss {r['eval_loss']:.4f}  ({r['seconds']:.0f}s)", flush=True)
 
     prog.finish()
-    print(f"\n共新跑 {n_run} 次，累计 {len(done)} 条记录 -> {JSONL}")
+    print(f"\n{n_run} new runs, {len(done)} records total -> {JSONL}")
 
 
 if __name__ == "__main__":

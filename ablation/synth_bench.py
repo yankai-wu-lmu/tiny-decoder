@@ -1,25 +1,25 @@
-"""合成任务基准：比较标准注意力与两种 Synthesizer。
+"""Synthetic-task benchmark: standard attention vs. the two Synthesizers.
 
-两个合成任务（第三个维度 TinyStories 见 ablation.py）：
+Three synthetic tasks (the fourth dimension, TinyStories, lives in story_bench.py):
 
-1. induction —— **序列依赖**
-   随机取一个长度 L 的 key，原样重复一遍，要求模型复制第二个 key。
+1. induction - **sequence-dependent**
+   A key of random length L is repeated verbatim; the model must copy the second key.
        [BOS] k1 k2 ... kL  k1 k2 ... kL [EOS]
-   关键点：key 的内容每次随机、位置固定。
-   模型必须"按内容找到前面相同的那个 token"才能预测，这正是 QKᵀ 提供的能力。
-   只靠位置权重的 Random Synthesizer 应该停在随机水平。
+   Both the content and the position are randomised.
+   The model can only predict it by matching content, which is exactly what QK^T provides.
+   A Random Synthesizer, whose weights are position-only, should stay at chance.
 
-2. bag —— **顺序无关**
-   给 n_tok 个 token，其中恰好一个出现两次，要求说出是哪一个。
+2. bag - **order-independent**
+   n_tok tokens, exactly one of which occurs twice; identify it.
        [BOS] t1 ... tn [ANS] dup [EOS]
-   答案只取决于多重集合，与排列无关。均匀聚合就能解，不依赖两两比较。
+   The answer depends only on the multiset, so uniform pooling suffices - no pairwise comparison.
 
-两者都用损失掩码：只有"该预测"的位置计入 loss（随机内容本身不可预测，
-计进去只会稀释信号）。
+Both use loss masking: only the positions that are actually predictable contribute
+(random content would only dilute the signal).
 
-用法:
-    .venv/bin/python synth_bench.py                  # 跑全部（约 5 分钟）
-    .venv/bin/python synth_bench.py --steps 800      # 快速试跑
+Usage:
+    .venv/bin/python synth_bench.py                  # everything (~5 min)
+    .venv/bin/python synth_bench.py --steps 800      # quick smoke test
 """
 
 from __future__ import annotations
@@ -41,35 +41,38 @@ import torch.nn.functional as F
 from model import GPT
 
 VARIANTS = ["sdpa", "dense_synth", "random_synth"]
-LABEL = {"sdpa": "标准注意力", "dense_synth": "Dense Synth.", "random_synth": "Random Synth."}
+LABEL = {"sdpa": "standard attention", "dense_synth": "Dense Synth.", "random_synth": "Random Synth."}
 
 
 # ----------------------------------------------------------------------------
-# 任务定义
+# task definitions
 # ----------------------------------------------------------------------------
 class InductionTask:
-    """随机 key 重复一遍，要求复制第二个 key。
+    """A random key is repeated; the model must copy the second occurrence.
 
-    任务成立依赖两个随机化，缺一不可：
-      1. **key 长度 L 随机** —— 否则两副本间位移是常数，位置权重学一条对角线即可复制。
-      2. **前缀长度 F 随机** —— 否则第一个副本永远从位置 1 开始，key[k] 永远在
-         k+1，绝对位置本身就能索引答案。
-    两者都随机后，答案的位置 = j - L，与绝对位置无关且 L 不可知，
-    模型只能靠内容匹配找回前一个副本。
+    The task only works because of two randomisations, and both are needed:
+      1. **key length L is random** - otherwise the offset between the two copies is
+         constant and a position weight can copy by learning one diagonal.
+      2. **prefix length F is random** - otherwise the first copy always starts at
+         position 1, key[k] always sits at k+1, and the absolute position alone
+         indexes the answer.
+    With both randomised, the answer sits at j - L: independent of the absolute
+    position and with L unknown,
+    so the only way to find the earlier copy is content matching.
 
-    变长序列用右侧 padding 到统一长度；因为因果掩码，前面的位置看不到后面的
-    padding，所以不影响计算。loss 只在第二个 key 上计算。
+    Variable-length sequences are right-padded; thanks to the causal mask the earlier
+    positions never see the padding. Loss is computed on the second key only.
     """
 
     name = "induction"
-    desc = "随机 key 重复，要求复制（序列依赖，key 长度随机）"
+    desc = "repeat a random key (sequence-dependent, random key length)"
 
     def __init__(self, n_content: int = 16, min_len: int = 8, max_len: int = 16,
                  max_prefix: int = 8):
         self.n_content = n_content
         self.min_len = min_len
         self.max_len = max_len
-        self.max_prefix = max_prefix      # 第一个副本的起始位置也随机，堵死绝对位置捷径
+        self.max_prefix = max_prefix      # the first copy also starts at a random offset
         self.BOS = n_content
         self.EOS = n_content + 1
         self.V = n_content + 2
@@ -86,26 +89,26 @@ class InductionTask:
         for b in range(B):
             L = int(lens[b])
             key = rng.integers(0, self.n_content, size=L)
-            F = int(rng.integers(0, self.max_prefix + 1))   # 随机前缀长度
+            F = int(rng.integers(0, self.max_prefix + 1))   # random prefix length
             start = 1 + F
             seq[b, 0] = self.BOS
             seq[b, start:start + L] = key
             seq[b, start + L:start + 2 * L] = key
             seq[b, start + 2 * L] = self.EOS
-            mask[b, start + L - 1:start + 2 * L - 1] = 1.0   # 只考"复制第二个 key"
+            mask[b, start + L - 1:start + 2 * L - 1] = 1.0   # score the second key only
 
         x, y = seq[:, :-1], seq[:, 1:]
         return x, y, mask
 
 
 class BagTask:
-    """n_tok 个 token 中恰好一个出现两次，找出它。与排列无关。"""
+    """Of n_tok tokens exactly one occurs twice; find it. Order-independent."""
 
     name = "bag"
-    desc = "找出重复的 token（顺序无关）"
+    desc = "find the duplicated token (order-independent)"
 
     def __init__(self, n_content: int = 32, n_tok: int = 16):
-        assert n_tok < n_content, "n_tok 必须小于词表，否则不存在重复 token，标签无意义"
+        assert n_tok < n_content, "n_tok must be smaller than the vocabulary, otherwise there is no duplicate"
         self.n_content = n_content
         self.n_tok = n_tok
         self.BOS = n_content
@@ -133,24 +136,24 @@ class BagTask:
 
         x, y = seq[:, :-1], seq[:, 1:]
         mask = np.zeros_like(y, dtype=np.float32)
-        mask[:, 1 + self.n_tok] = 1.0          # 只考 [ANS] 之后那一个答案
+        mask[:, 1 + self.n_tok] = 1.0          # score only the single answer after [ANS]
         return x, y, mask
 
 
 class MajorityTask:
-    """找出得票最多的 token（顺序无关）。
+    """Find the token with the most votes (order-independent).
 
-    [BOS] + 6 个 token + [ANS] + 答案 + [EOS]
-    其中获胜者得 3 票，另外 3 个各得 1 票 —— 与排列无关，只需要计数。
-    随机水平 1/8。
+    [BOS] + 6 tokens + [ANS] + answer + [EOS]
+    The winner gets 3 votes, three others get 1 each - order-independent, counting suffices.
+    Chance level is 1/8.
     """
 
     name = "majority"
-    desc = "找出得票最多的 token（顺序无关）"
+    desc = "find the most frequent token (order-independent)"
 
     def __init__(self, n_content: int = 8, n_tok: int = 6, win_votes: int = 3):
         n_other = n_tok - win_votes
-        assert 0 < n_other <= n_content - 1, "票数配置不合法"
+        assert 0 < n_other <= n_content - 1, "invalid vote configuration"
         self.n_content, self.n_tok, self.win_votes = n_content, n_tok, win_votes
         self.BOS = n_content
         self.ANS = n_content + 1
@@ -181,19 +184,21 @@ class MajorityTask:
 
 
 class ContainsTask:
-    """判断某个 token 是否出现在前面的集合里（顺序无关）。
+    """Is a given token contained in the preceding set? (order-independent)
 
-    [BOS] + 集合 + [Q] + q + 答案 + [EOS]
-    答案紧跟在查询词后面 —— 这一点很关键：查询位置自身的表示就是 q，
-    注意力可以直接拿它去和集合元素比对（1 跳）。
-    若中间再插一个 [ANS]，模型必须先用一层把 q 取过来、再用一层比对（2 跳），
-    实测 3 层模型学不动，会停在随机水平。
+    [BOS] + set + [Q] + q + answer + [EOS]
+    The answer directly follows the query token - which matters: the query position
+    already represents q,
+    so attention can compare it against the set elements in a single hop.
+    Inserting an [ANS] token in between would force two hops (fetch q, then compare),
+    which a 3-layer model does not learn:
+    measured behaviour is chance level.
 
-    默认集合大小 6 < 词表 8，随机水平 50%。
+    Default set size 6 < vocabulary 8, chance level 50%.
     """
 
     name = "contains"
-    desc = "判断集合里是否含 q（顺序无关）"
+    desc = "is q in the set? (order-independent)"
 
     def __init__(self, n_content: int = 8, n_tok: int = 6):
         assert n_tok < n_content
@@ -231,7 +236,7 @@ class ContainsTask:
 
 
 # ----------------------------------------------------------------------------
-# 训练与评估
+# training and evaluation
 # ----------------------------------------------------------------------------
 def masked_loss(logits, y, mask):
     losses = F.cross_entropy(logits.reshape(-1, logits.size(-1)), y.reshape(-1),
@@ -247,7 +252,7 @@ def lr_at(step, total, warmup, base, minimum):
 
 
 def build_eval_set(task, device, n_batches: int = 8, B: int = 128, seed: int = 12345):
-    """固定一份评估集：所有变体、所有种子共用，消除评估抽样噪声。"""
+    """Build one fixed evaluation set, shared by every variant and seed."""
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n_batches):
@@ -314,7 +319,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--warmup", type=int, default=100)
     ap.add_argument("--n-seeds", type=int, default=5,
-                    help="每个变体跑几个独立种子（用于均值±标准差）")
+                    help="independent seeds per variant (for mean +- standard deviation)")
     ap.add_argument("--device", default="auto", choices=["auto", "mps", "cpu"])
     ap.add_argument("--tasks", default="induction,bag")
     args = ap.parse_args()
@@ -329,19 +334,19 @@ def main() -> None:
     tasks = [registry[t.strip()]() for t in args.tasks.split(",") if t.strip()]
     seeds = list(range(args.n_seeds))
 
-    print(f"设备 {device} | 每配置 {args.steps} 步 × {len(seeds)} 个种子 "
-          f"× {len(VARIANTS)} 个变体")
-    print(f"评估集固定（同一份数据，所有配置共用）\n")
+    print(f"device {device} | {args.steps} steps x {len(seeds)} seeds per configuration "
+          f"x {len(VARIANTS)} variants")
+    print(f"fixed evaluation set (same data for every configuration)\n")
 
     for task in tasks:
         eval_set = build_eval_set(task, device)
         print("=" * 84)
-        print(f"任务: {task.name} —— {task.desc}")
-        print(f"  词表 {task.V} | 序列长 {task.seq_len} | 随机水平 loss "
-              f"{task.chance_loss:.3f} / 准确率 {task.chance_acc:.1%}")
+        print(f"task: {task.name} - {task.desc}")
+        print(f"  vocab {task.V} | seq len {task.seq_len} | chance loss "
+              f"{task.chance_loss:.3f} / chance acc {task.chance_acc:.1%}")
         print("=" * 84)
-        print(f"  {'变体':<16} {'参数':>6} {'loss (mean±std)':>20} "
-              f"{'准确率 (mean±std)':>22} {'相对随机':>9}")
+        print(f"  {'variant':<16} {'params':>6} {'loss (mean+-std)':>20} "
+              f"{'accuracy (mean+-std)':>22} {'vs chance':>9}")
         print("  " + "-" * 80)
 
         for v in VARIANTS:
@@ -353,7 +358,7 @@ def main() -> None:
                   f"{L.mean():>10.4f} ± {L.std(ddof=ddof):.4f} "
                   f"{A.mean()*100:>13.1f}% ± {A.std(ddof=ddof)*100:.1f}% "
                   f"{A.mean()/task.chance_acc:>8.1f}x", flush=True)
-            print(f"  {'':<16} {'':>6} {'逐个种子 acc: ' + ' '.join(f'{a*100:.0f}%' for a in A):<50}")
+            print(f"  {'':<16} {'':>6} {'per-seed acc: ' + ' '.join(f'{a*100:.0f}%' for a in A):<50}")
         print()
 
 

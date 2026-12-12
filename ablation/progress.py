@@ -1,7 +1,8 @@
-"""实验进度上报：写一个 JSON，看板读它画进度条和 ETA。
+"""Progress reporting for long experiment runs: writes one JSON that a
 
-用法:
-    prog = Progress(Path("bench_progress.json"), stage="d=512 缩放",
+
+Usage:
+    prog = Progress(Path("bench_progress.json"), stage="d=512 scaling",
                     runs_total=9, remaining_stages_minutes=135)
     prog.start_run("induction · Random · seed 0", total_steps=3000)
     for step in range(steps):
@@ -33,15 +34,15 @@ class Progress:
         self._run_t0 = time.perf_counter()
         self._stage_t0 = time.perf_counter()
 
-    # ---- 内部 ----
+    # ---- internal ----
     def _write(self) -> None:
         elapsed = time.perf_counter() - self._stage_t0
-        # 当前 run 的 ETA
+        # ETA of the current run
         run_eta = 0.0
         if self.total_steps and self.step > 0:
             per_step = (time.perf_counter() - self._run_t0) / max(1, self.step)
             run_eta = per_step * (self.total_steps - self.step)
-        # 本阶段剩余 run 的 ETA（按已完成 run 的平均耗时推算）
+        # ETA of the remaining runs in this stage (mean duration so far)
         avg_run = elapsed / self.runs_done if self.runs_done else run_eta or 60
         stage_eta = run_eta + avg_run * max(0, self.runs_total - self.runs_done - 1)
         data = {
@@ -61,7 +62,7 @@ class Progress:
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    # ---- 对外 ----
+    # ---- public ----
     def start_run(self, label: str, total_steps: int) -> None:
         self.run_label = label
         self.total_steps = total_steps
@@ -100,4 +101,4 @@ class Progress:
 def fmt(seconds: float) -> str:
     m, s = divmod(int(max(0, seconds)), 60)
     h, m = divmod(m, 60)
-    return f"{h}小时{m:02d}分" if h else f"{m}分{s:02d}秒"
+    return f"{h}h{m:02d}m" if h else f"{m}m{s:02d}s"

@@ -1,10 +1,11 @@
-"""TinyStories 上的注意力架构对比（带进度上报）。
+"""Attention ablation on TinyStories, with progress reporting.
 
-对每个 (变体 × 种子) 训练固定步数，用固定验证集算 val loss。
+Each (variant x seed) trains for a fixed number of steps and is scored on a
+fixed validation set.
 
-用法:
+Usage:
     .venv/bin/python story_bench.py --steps 6000 --seeds 3
-    .venv/bin/python story_bench.py --steps 2000 --seeds 1 --variants sdpa   # 试跑
+    .venv/bin/python story_bench.py --steps 2000 --seeds 1 --variants sdpa   # smoke test
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from model import GPT
 from progress import Progress, fmt
 
 VARIANTS = ["sdpa", "dense_synth", "random_synth"]
-LABEL = {"sdpa": "标准注意力", "dense_synth": "Dense Synth", "random_synth": "Random Synth"}
+LABEL = {"sdpa": "standard attention", "dense_synth": "Dense Synth", "random_synth": "Random Synth"}
 
 
 def get_batch(stream, rng, B, T, device):
@@ -119,27 +120,27 @@ def main() -> None:
     ap.add_argument("--eval-groups", type=int, default=16)
     ap.add_argument("--out", default="story_results.json")
     ap.add_argument("--remaining-minutes", type=float, default=0,
-                    help="本阶段之后还有多少分钟的其它工作（用于总 ETA）")
+                    help="minutes of other work queued after this stage (for the overall ETA)")
     args = ap.parse_args()
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    # 整个读进内存：随机 batch 访问时比 memmap 快得多（862MB，内存完全够）
+    # read fully into memory: much faster than memmap for random batches (862 MB)
     train = np.array(np.memmap("data/bpe_train.bin", dtype=np.uint16, mode="r"))
     val = np.array(np.memmap("data/bpe_val.bin", dtype=np.uint16, mode="r"))
     groups = build_eval_groups(val, args.batch, args.block, args.eval_groups)
 
     variants = [v.strip() for v in args.variants.split(",") if v.strip()]
     total_runs = len(variants) * args.seeds
-    prog = Progress(Path("bench_progress.json"), stage="TinyStories 故事任务",
+    prog = Progress(Path("bench_progress.json"), stage="TinyStories corpus",
                     runs_total=total_runs,
                     remaining_stages_minutes=args.remaining_minutes)
 
-    print(f"TinyStories 对比 | d={args.d} H={args.n_head} L={args.n_layer} "
-          f"T={args.block} B={args.batch} | {args.steps} 步 × {args.seeds} 种子")
-    print(f"共 {total_runs} 次训练，预计每次约 "
-          f"{args.steps * 0.16 / 60:.0f} 分钟\n", flush=True)
+    print(f"TinyStories comparison | d={args.d} H={args.n_head} L={args.n_layer} "
+          f"T={args.block} B={args.batch} | {args.steps} steps x {args.seeds} seeds")
+    print(f"{total_runs} runs, about "
+          f"{args.steps * 0.16 / 60:.0f} min each\n", flush=True)
 
-    # ---- 断点续跑：读已有结果，跳过跑完的 (变体, 种子) ----
+    # ---- resumable: read existing results, skip finished (variant, seed) ----
     done = []
     if Path(args.out).exists():
         try:
@@ -150,7 +151,7 @@ def main() -> None:
     pending = [(sd, v) for sd in range(args.seeds) for v in variants
                if (v, sd) not in done_keys]
     if done:
-        print(f"续跑：已有 {len(done)} 次结果，本次只跑剩下 {len(pending)} 次\n", flush=True)
+        print(f"resuming: {len(done)} runs done, {len(pending)} left\n", flush=True)
 
     prog.runs_total = len(done) + len(pending)
     prog.runs_done = len(done)
@@ -175,10 +176,10 @@ def main() -> None:
                      "minutes": round(secs / 60, 1)})
         save_partial()
         print(f"  {LABEL[v]:<16} seed{seed}  val {loss:.4f}  (ppl {math.exp(loss):.2f})"
-              f"  [{secs/60:.1f} 分钟]", flush=True)
+              f"  [{secs/60:.1f} min]", flush=True)
 
     print("\n" + "=" * 66)
-    print(f"{'变体':<18} {'val loss (mean±std)':>24} {'ppl':>8}")
+    print(f"{'variant':<18} {'val loss (mean±std)':>24} {'ppl':>8}")
     print("-" * 66)
     summary = {}
     for v in variants:
@@ -197,7 +198,7 @@ def main() -> None:
         "updated": time.strftime("%Y-%m-%d %H:%M"),
     }
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"\n结果写入 {args.out}")
+    print(f"\nresults written to {args.out}")
     prog.finish()
 
 

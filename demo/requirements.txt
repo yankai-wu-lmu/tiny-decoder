@@ -1,0 +1,6 @@
+﻿# dependencies for the Streamlit demo (demo/streamlit_app.py)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1
+numpy<3
+tokenizers==0.23.3
+streamlit>=1.36

@@ -68,6 +68,14 @@ ablation.py       same-seed comparison: sdpa / Dense / Random Synthesizer
 app.py            stdlib-HTTP dashboard for interactive generation (CPU)
 test_attention.py numerical parity check against PyTorch's reference
 SETUP.md          hardware/software requirements, full hyperparameters, FAQ
+
+ablation/         the full ablation: 4 tasks, 3 widths, 3 seeds
+  synth_bench.py     synthetic task definitions + evaluation protocol
+  run_matrix.py      main matrix (resumable)
+  scale_test.py      width sweep
+  story_bench.py     TinyStories comparison
+  make_report.py     rebuild the tables from the raw JSONL/JSON
+  results/           runs.jsonl (69 runs), summary.csv
 ```
 
 ## Try it without training

@@ -70,7 +70,29 @@ test_attention.py numerical parity check against PyTorch's reference
 SETUP.md          hardware/software requirements, full hyperparameters, FAQ
 ```
 
-## Quickstart
+## Try it without training
+
+The trained checkpoint (33 MB, val loss 1.555) is attached to the
+[v1.0 release](https://github.com/yankai-wu-lmu/tiny-decoder/releases/tag/v1.0),
+so you can generate stories without reproducing the training run.
+
+**macOS** — double-click `start.command` in Finder. On the very first run it
+creates a virtual environment, installs the dependencies, downloads the
+checkpoint and opens the dashboard. Every later run skips straight to the
+dashboard.
+
+**Linux** — `./start.sh`
+**Windows** — double-click `start.bat`
+
+All three scripts do the same thing; the only requirement is Python 3.10+.
+The dashboard runs at <http://127.0.0.1:8765> and generates on CPU, so it works
+without an Apple GPU.
+
+> First run needs ~2 GB of Python wheels (PyTorch) and a 33 MB checkpoint.
+> `start.command` / `start.bat` may need a right-click → "Open" the first time,
+> because macOS/Windows quarantine freshly downloaded scripts.
+
+## Quickstart (train it yourself)
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -91,6 +113,9 @@ python app.py          # http://127.0.0.1:8765
 
 # 5. numerical check of the attention implementation
 pytest test_attention.py -v
+
+# 6. held-out test perplexity of a checkpoint
+python eval_test.py
 ```
 
 ## Attention ablation (in progress)

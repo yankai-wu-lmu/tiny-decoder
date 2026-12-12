@@ -1,0 +1,137 @@
+{
+  "d512:induction:dense_synth:0": {
+    "task": "induction",
+    "variant": "dense_synth",
+    "seed": 0,
+    "d": 512,
+    "acc": 0.9392571311307203,
+    "params": 9495552,
+    "seconds": 94.5
+  },
+  "d512:induction:dense_synth:1": {
+    "task": "induction",
+    "variant": "dense_synth",
+    "seed": 1,
+    "d": 512,
+    "acc": 0.9528011491894111,
+    "params": 9495552,
+    "seconds": 89.8
+  },
+  "d512:induction:dense_synth:2": {
+    "task": "induction",
+    "variant": "dense_synth",
+    "seed": 2,
+    "d": 512,
+    "acc": 0.9343320336548327,
+    "params": 9495552,
+    "seconds": 90.0
+  },
+  "d512:induction:random_synth:0": {
+    "task": "induction",
+    "variant": "random_synth",
+    "seed": 0,
+    "d": 512,
+    "acc": 0.8551200492509747,
+    "params": 8019456,
+    "seconds": 72.4
+  },
+  "d512:induction:random_synth:1": {
+    "task": "induction",
+    "variant": "random_synth",
+    "seed": 1,
+    "d": 512,
+    "acc": 0.8473219782474861,
+    "params": 8019456,
+    "seconds": 72.4
+  },
+  "d512:induction:random_synth:2": {
+    "task": "induction",
+    "variant": "random_synth",
+    "seed": 2,
+    "d": 512,
+    "acc": 0.8532731376975169,
+    "params": 8019456,
+    "seconds": 72.5
+  },
+  "d512:contains:sdpa:0": {
+    "task": "contains",
+    "variant": "sdpa",
+    "seed": 0,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9475072,
+    "seconds": 47.1
+  },
+  "d512:contains:sdpa:1": {
+    "task": "contains",
+    "variant": "sdpa",
+    "seed": 1,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9475072,
+    "seconds": 47.0
+  },
+  "d512:contains:sdpa:2": {
+    "task": "contains",
+    "variant": "sdpa",
+    "seed": 2,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9475072,
+    "seconds": 47.0
+  },
+  "d512:contains:dense_synth:0": {
+    "task": "contains",
+    "variant": "dense_synth",
+    "seed": 0,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9083392,
+    "seconds": 40.2
+  },
+  "d512:contains:dense_synth:1": {
+    "task": "contains",
+    "variant": "dense_synth",
+    "seed": 1,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9083392,
+    "seconds": 40.3
+  },
+  "d512:contains:dense_synth:2": {
+    "task": "contains",
+    "variant": "dense_synth",
+    "seed": 2,
+    "d": 512,
+    "acc": 1.0,
+    "params": 9083392,
+    "seconds": 40.6
+  },
+  "d512:contains:random_synth:0": {
+    "task": "contains",
+    "variant": "random_synth",
+    "seed": 0,
+    "d": 512,
+    "acc": 1.0,
+    "params": 7926784,
+    "seconds": 35.7
+  },
+  "d512:contains:random_synth:1": {
+    "task": "contains",
+    "variant": "random_synth",
+    "seed": 1,
+    "d": 512,
+    "acc": 0.9975,
+    "params": 7926784,
+    "seconds": 35.7
+  },
+  "d512:contains:random_synth:2": {
+    "task": "contains",
+    "variant": "random_synth",
+    "seed": 2,
+    "d": 512,
+    "acc": 1.0,
+    "params": 7926784,
+    "seconds": 35.6
+  }
+}

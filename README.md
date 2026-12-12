@@ -118,16 +118,30 @@ pytest test_attention.py -v
 python eval_test.py
 ```
 
-## Attention ablation (in progress)
+## Attention ablation: attention vs. Synthesizer
 
-`model.py` exposes `--attn {sdpa,dense_synth,random_synth}`: the same decoder
-with the token-to-token interaction replaced by a Dense or Random Synthesizer
-(Tay et al., 2021). `ablation.py` trains all three with identical seed, step
-count and data order.
+`model.py` exposes `--attn {sdpa,dense_synth,random_synth}`: the same decoder with
+the token-to-token interaction replaced by a Dense or Random Synthesizer
+(Tay et al., 2021). The full experiment — four tasks, three widths, three seeds,
+and a control for parameter count — is in
+**[docs/ablation.md](docs/ablation.md)**.
 
-The question is not whether one variant wins, but *which capability* depends on
-comparing token pairs. Results are not in yet — the harness runs, the numbers
-are pending.
+![ablation](docs/ablation_main.png)
+
+Headline result: **what breaks is the ability to address, not the ability to
+aggregate.**
+
+| task | standard | Random Synth. | gap scales away? |
+|---|---|---|---|
+| majority (aggregate) | 100 % | 100 % | — (no gap) |
+| contains (scalar matching) | 100 % | 66 % → 99.9 % (d=128 → 512) | **yes**, a capacity issue |
+| induction (exact addressing) | 96 % → 98 % | 77 % → 85 % | **no**, plateaus at ~12 pp |
+| TinyStories (val loss) | 1.724 | 2.099 | — (0.375 nats, ppl 5.6 vs 8.2) |
+
+The most useful observation is not the mean but the spread: on `contains` (d=128)
+the Dense Synthesizer's five seeds are 100 / 100 / 66 / 100 / 53 %, i.e. bimodal —
+it either learns or stalls near chance. A single run would have "proven" either
+conclusion.
 
 ## Engineering notes
 
